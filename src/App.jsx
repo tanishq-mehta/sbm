@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { apiFetch } from "./api.js";
+import SneParkingPage from "./SneParkingPage.jsx";
 
 const TOKEN_KEY = "sbm-user-manager-token";
 const LEGACY_USER_KEY = "sbm-user-manager-user";
@@ -167,6 +169,8 @@ export default function App() {
         />
       ) : route.name === "attendance" ? (
         <AttendancePage token={token} />
+      ) : route.name === "sne-parking" ? (
+        <SneParkingPage token={token} />
       ) : route.name === "new-person" ? (
         canManageUsers ? (
           <PersonPage token={token} isNew canManageUsers returnTo={route.returnTo} />
@@ -283,6 +287,9 @@ function Shell({ children, onLogout, user, token }) {
           </button>
           <button className="secondary-button compact" onClick={() => (window.location.hash = "#/attendance")}>
             Attendance
+          </button>
+          <button className="secondary-button compact" onClick={() => (window.location.hash = "#/sne-parking")}>
+            SNE parking
           </button>
           <button className="secondary-button compact" onClick={() => (window.location.hash = "#/audit")}>
             Audit history
@@ -2147,16 +2154,6 @@ function photoPlaceholderText({ imageInfo, imageStorageError, imagePreviewError 
   return "No photo uploaded";
 }
 
-async function apiFetch(path, { token, method = "GET", body } = {}) {
-  const headers = { "Content-Type": "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const response = await fetch(path, { method, headers, body });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.message || "Request failed.");
-  return payload;
-}
-
 async function apiFetchBlob(path, { token } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -2244,6 +2241,7 @@ function readRoute() {
   if (personMatch) return { name: "person", id: personMatch[1], returnTo };
   if (path === "#/audit") return { name: "audit" };
   if (path === "#/attendance") return { name: "attendance" };
+  if (path === "#/sne-parking") return { name: "sne-parking" };
   if (path === "#/summary/verification") {
     return {
       name: "verification-list",

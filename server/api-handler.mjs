@@ -31,6 +31,7 @@ import {
   savePersonImageMetadata,
   sbmExportFields,
   searchableFields,
+  sneParking,
   updatePerson,
 } from "./database.mjs";
 import { createWorkbookBuffer } from "./xlsx.mjs";
@@ -150,6 +151,20 @@ export async function handleApiRequest(req, res) {
     }
 
     await ensureDatabaseInitialized();
+
+    if (url.pathname === "/api/sne-parking") {
+      if (req.method === "GET") {
+        const record = await sneParking.lookup(url.searchParams.get("cardNumber"));
+        sendJson(res, 200, { record });
+        return;
+      }
+      if (req.method === "POST" || req.method === "PUT") {
+        const apply = req.method === "POST";
+        const record = await sneParking.save(await readJson(req), { apply });
+        sendJson(res, apply ? 201 : 200, { record });
+        return;
+      }
+    }
 
     if (url.pathname === "/api/fields" && req.method === "GET") {
       sendJson(res, 200, { fields, searchableFields, dropdownOptions });

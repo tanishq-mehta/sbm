@@ -1208,6 +1208,80 @@ tbody tr.condition-expired td:first-child {
   backdrop-filter: blur(10px);
 }
 
+.sne-page {
+  max-width: 860px;
+}
+
+.sne-lookup,
+.sne-summary {
+  border: 1px solid #dce4df;
+  border-radius: 8px;
+  background: #fff;
+  padding: 18px;
+}
+
+.sne-lookup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px 14px;
+}
+
+.sne-lookup p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.sne-page .result-note {
+  border: 0;
+  padding: 0;
+}
+
+.sne-summary,
+.sne-summary dl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  margin: 0;
+}
+
+.sne-summary h2 {
+  overflow-wrap: anywhere;
+}
+
+.sne-summary dt {
+  color: #637370;
+  font-size: 0.85rem;
+}
+
+.sne-summary dd {
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.sne-personal {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2fr;
+  gap: 14px 16px;
+}
+
+.sne-local {
+  align-self: end;
+  margin: 0 0 10px;
+}
+
+.sne-form fieldset,
+.sne-form label {
+  min-width: 0;
+}
+
+.sne-form .form-actions p {
+  margin-right: auto;
+}
+
 .attendance-upload-panel {
   display: grid;
   grid-template-columns: minmax(260px, 1fr) auto;
@@ -1325,9 +1399,44 @@ tbody tr.condition-expired td:first-child {
   border-radius: 0;
 }
 
+@media (max-width: 940px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+  }
+}
+
 @media (max-width: 780px) {
   .topbar {
-    padding: 0 14px;
+    position: static;
+  }
+
+  .sne-page .page-heading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .sne-summary {
+    gap: 12px;
+  }
+
+  .sne-summary dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    order: 1;
+    width: 100%;
+  }
+
+  .sne-form .form-actions {
+    position: static;
+    flex-wrap: wrap;
   }
 
   .page {
@@ -1341,6 +1450,8 @@ tbody tr.condition-expired td:first-child {
   }
 
   .search-bar,
+  .sne-lookup,
+  .sne-personal,
   .attendance-upload-panel,
   .manual-attendance-row,
   .field-grid,

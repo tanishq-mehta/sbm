@@ -9,6 +9,7 @@ import {
   normalizeAttendanceDate,
 } from "./attendance.mjs";
 import { loadEnvFile } from "./env.mjs";
+import { createSneParkingStore } from "./sne-parking.mjs";
 
 loadEnvFile();
 
@@ -35,6 +36,7 @@ export const locationOptions = fs.existsSync(locationOptionsPath)
   ? JSON.parse(fs.readFileSync(locationOptionsPath, "utf8"))
   : { states: [], districtsByState: {}, citiesByStateDistrict: {} };
 export const databaseProvider = process.env.DATABASE_URL ? "postgres" : "sqlite";
+export const sneParking = createSneParkingStore(databaseProvider === "postgres" ? { getPool } : { getSqlite });
 const emailField = "Email Id";
 const serialField = "S No";
 const badgeField = "Badge no.";
@@ -210,6 +212,7 @@ export async function initializeDatabase({ seedIfEmpty = true } = {}) {
     }
   }
 
+  await sneParking.migrate();
   initialized = true;
 }
 

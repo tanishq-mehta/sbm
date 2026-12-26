@@ -17,6 +17,7 @@
     "db:normalize-departments": "node --no-warnings=ExperimentalWarning server/normalize-departments.mjs",
     "db:renumber-sno": "node --no-warnings=ExperimentalWarning server/renumber-sno.mjs",
     "import:excel": "python3 scripts/import_excel.py /Users/tmehta/Downloads/SBM.xlsx",
+    "import:sne": "node scripts/import_sne_parking.mjs",
     "auth:user": "node scripts/create_auth_user.mjs",
     "auth:secret": "node scripts/create_auth_secret.mjs"
   },

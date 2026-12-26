@@ -69,6 +69,22 @@ npm run import:excel
 
 `npm run import:excel` regenerates `data/fields.json` and `data/people-seed.json` from the Excel workbook. It expects `pandas` to be available in Python.
 
+## SNE parking
+
+Open **SNE parking** in the navigation bar and look up a card number. All signed-in users can apply and edit. The separate `sne_parking` table uses card numbers as text keys. The badge directory and its exports do not include these records.
+
+To load the Pusa Road worksheet into the configured database, run
+
+```bash
+npm run import:sne -- "/path/to/latest list of 2026.xlsx"
+```
+
+The command creates only the parking table, imports missing cards and leaves existing records unchanged. It reads the workbook directly without saving a copy in the repository. The workbook's mobile number provides the self contact. Imported records have no application dates or transfer status.
+
+**Apply** requires the name, card number and both contact numbers. Center is optional. Select Pending, Raised or Done unless the center is Pusa Road. The first application sets the applied date. Later changes set the last updated date. Both display in India Standard Time.
+
+Run `node --test test/sne-parking.test.mjs` to check the workflow with an in-memory database.
+
 ## Supabase Setup
 
 1. In Supabase, open the project and click **Connect**.

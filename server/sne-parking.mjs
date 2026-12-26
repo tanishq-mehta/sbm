@@ -1,0 +1,161 @@
+import { isPusaRoad, pusaRoad, transferStatuses } from "../shared/sne-parking.mjs";
+
+const fields = {
+  cardNumber: "card_number",
+  name: "name",
+  selfContact: "self_contact",
+  otherContact: "other_contact",
+  center: "center",
+  transferStatus: "transfer_status",
+  gender: "gender",
+  age: "age",
+  addressLine2: "address_line_2",
+  addressLine3: "address_line_3",
+  city: "city",
+};
+const columns = Object.values(fields);
+const keys = Object.keys(fields);
+
+function schema(postgres) {
+  const timestamp = postgres ? "TIMESTAMPTZ" : "TEXT";
+  const createTable = `
+    CREATE TABLE IF NOT EXISTS sne_parking (
+      card_number TEXT NOT NULL PRIMARY KEY CHECK (trim(card_number) <> ''),
+      name TEXT NOT NULL CHECK (trim(name) <> ''),
+      self_contact TEXT NOT NULL CHECK (trim(self_contact) <> ''),
+      other_contact TEXT NOT NULL DEFAULT '',
+      center TEXT NOT NULL,
+      transfer_status TEXT,
+      gender TEXT NOT NULL DEFAULT '',
+      age TEXT NOT NULL DEFAULT '',
+      address_line_2 TEXT NOT NULL DEFAULT '',
+      address_line_3 TEXT NOT NULL DEFAULT '',
+      city TEXT NOT NULL DEFAULT '',
+      applied_at ${timestamp},
+      updated_at ${timestamp},
+      CHECK (applied_at IS NULL OR trim(other_contact) <> ''),
+      CHECK ((center = 'Pusa Road' AND transfer_status IS NULL) OR
+             (center <> 'Pusa Road' AND transfer_status IS NOT NULL
+              AND transfer_status IN ('Pending', 'Raised', 'Done')))
+    )`;
+  // Supabase exposes public tables through its data API. Only the server should access the roster.
+  return postgres ? `
+    DO $$
+    BEGIN
+      IF to_regclass('sne_parking') IS NULL THEN
+        ${createTable};
+        ALTER TABLE sne_parking ENABLE ROW LEVEL SECURITY;
+      END IF;
+    END $$` : createTable;
+}
+
+function error(statusCode, message) {
+  return Object.assign(new Error(message), { statusCode });
+}
+
+function text(value) {
+  return typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+}
+
+function cardKey(value) {
+  const card = text(value).toUpperCase();
+  if (!card) throw error(400, "Card number is required.");
+  return card;
+}
+
+function cleanRecord(input) {
+  const record = Object.fromEntries(keys.map((key) => [key, text(input[key])]));
+  record.cardNumber = cardKey(record.cardNumber);
+  if (!record.name) throw error(400, "Name is required.");
+  if (!record.selfContact) throw error(400, "Self contact number is required.");
+  if (!record.otherContact) throw error(400, "Other contact number is required.");
+  if (isPusaRoad(record.center)) {
+    record.center = pusaRoad;
+    record.transferStatus = null;
+  } else if (!transferStatuses.includes(record.transferStatus)) {
+    throw error(400, "Select Pending, Raised or Done for the transfer status.");
+  }
+  return record;
+}
+
+function fromRow(row) {
+  if (!row) return null;
+  const record = Object.fromEntries(keys.map((key) => [key, row[fields[key]]]));
+  record.appliedAt = row.applied_at ? new Date(row.applied_at).toISOString() : null;
+  record.updatedAt = row.updated_at ? new Date(row.updated_at).toISOString() : null;
+  return record;
+}
+
+export function createSneParkingStore({ getPool, getSqlite }) {
+  async function migrate() {
+    if (getPool) await getPool().query(schema(true));
+    else getSqlite().exec(schema(false));
+  }
+
+  // Use positional parameters for both drivers. All SQL here is static except for placeholders.
+  async function query(sql, values) {
+    if (getPool) {
+      let index = 0;
+      return getPool().query(sql.replace(/\?/g, () => `$${++index}`), values);
+    }
+    const rows = getSqlite().prepare(sql).all(...values);
+    return { rows, rowCount: rows.length };
+  }
+
+  async function lookup(cardNumber) {
+    const result = await query("SELECT * FROM sne_parking WHERE card_number = ?", [cardKey(cardNumber)]);
+    return fromRow(result.rows[0]);
+  }
+
+  async function save(input, { apply }) {
+    const card = cardKey(input?.cardNumber);
+    const existing = await lookup(card);
+    if (!apply && !existing) throw error(404, "Card not found.");
+    if (apply && existing?.appliedAt) throw error(409, "Already applied. Look up this card again.");
+    if (!apply && !existing.appliedAt) throw error(409, "Apply before editing this card.");
+    if (!apply && Object.hasOwn(input, "updatedAt") && input.updatedAt !== existing.updatedAt) {
+      throw error(409, "This card changed. Look it up again.");
+    }
+
+    const record = cleanRecord({ ...existing, ...input });
+    if (!apply && keys.every((key) => record[key] === existing[key])) return existing;
+
+    const now = new Date().toISOString();
+    let result;
+    if (!existing) {
+      result = await query(`
+        INSERT INTO sne_parking (${columns.join(", ")}, applied_at)
+        VALUES (${keys.map(() => "?").join(", ")}, ?)
+        ON CONFLICT (card_number) DO NOTHING RETURNING *
+      `, [...keys.map((key) => record[key]), now]);
+    } else {
+      const version = existing.updatedAt || existing.appliedAt;
+      const resultDate = apply ? "applied_at" : "updated_at";
+      result = await query(`
+        UPDATE sne_parking
+        SET ${columns.slice(1).map((col) => `${col} = ?`).join(", ")}, ${resultDate} = ?
+        WHERE card_number = ? AND COALESCE(updated_at, applied_at) IS NOT DISTINCT FROM ?
+        RETURNING *
+      `, [...keys.slice(1).map((key) => record[key]), now, card, version]);
+    }
+    if (!result.rowCount) throw error(409, "This card changed. Look it up again.");
+    return fromRow(result.rows[0]);
+  }
+
+  async function importRoster(records) {
+    if (!records.length) return 0;
+    // A single insert is atomic. Never change a card that has already been imported or edited.
+    const result = await query(`
+      INSERT INTO sne_parking
+        (card_number, name, self_contact, gender, age, address_line_2, address_line_3, city, center)
+      VALUES ${records.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, 'Pusa Road')").join(", ")}
+      ON CONFLICT (card_number) DO NOTHING RETURNING card_number
+    `, records.flatMap((row) => [
+      cardKey(row.cardNumber), row.name, row.selfContact, row.gender, row.age,
+      row.addressLine2, row.addressLine3, row.city,
+    ]));
+    return result.rowCount;
+  }
+
+  return { migrate, lookup, save, importRoster };
+}
