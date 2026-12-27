@@ -81,7 +81,9 @@ npm run import:sne -- "/path/to/latest list of 2026.xlsx"
 
 The command creates only the parking table, imports missing cards and leaves existing records unchanged. It reads the workbook directly without saving a copy in the repository. The workbook's mobile number provides the self contact. Imported records have no application dates or transfer status.
 
-**Apply** requires the name, card number and both contact numbers. Center is optional. Select Pending, Raised or Done unless the center is Pusa Road. The first application sets the applied date. Later changes set the last updated date. Both display in India Standard Time.
+**Apply** requires the name, card number and self contact number. The other contact number and center are optional. Use **Applied by** to record the name of the person submitting the application on someone else's behalf. Select Pending, Raised or Done unless the center is Pusa Road. The first application sets the applied date. Later changes set the last updated date. Both display in India Standard Time.
+
+Under **Download Excel**, **All applications** includes everyone who applied. **Pending transfers** includes only applications still marked Pending. Both downloads omit roster entries that have never applied.
 
 Run `node --test test/sne-parking.test.mjs` to check the workflow with an in-memory database.
 

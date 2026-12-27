@@ -35,6 +35,7 @@ import {
   updatePerson,
 } from "./database.mjs";
 import { createWorkbookBuffer } from "./xlsx.mjs";
+import { sneParkingWorkbook } from "./sne-parking-export.mjs";
 import { isAuthorizedElderlyCron } from "./elderly-cron-auth.mjs";
 import {
   attendanceReportHeaders,
@@ -176,6 +177,22 @@ export async function handleApiRequest(req, res) {
         state: url.searchParams.get("state") || "",
         district: url.searchParams.get("district") || "",
       }));
+      return;
+    }
+
+    const sneExport = url.pathname.match(/^\/api\/export\/sne-parking-(applications|pending-transfers)\.xlsx$/);
+    if (sneExport && req.method === "GET") {
+      const pendingOnly = sneExport[1] === "pending-transfers";
+      const records = await sneParking.listApplications({ pendingOnly });
+      const workbook = sneParkingWorkbook(records, { pendingOnly });
+      const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+      res.writeHead(200, {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="sne-parking-${sneExport[1]}-${date}.xlsx"`,
+        "Content-Length": workbook.length,
+        "Cache-Control": "no-store",
+      });
+      res.end(workbook);
       return;
     }
 

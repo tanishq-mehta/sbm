@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { apiFetch } from "./api.js";
+import { apiFetch, downloadWorkbook, filenameFromDisposition } from "./api.js";
 import SneParkingPage from "./SneParkingPage.jsx";
 
 const TOKEN_KEY = "sbm-user-manager-token";
@@ -2170,25 +2170,6 @@ async function apiFetchBlob(path, { token } = {}) {
   return response.blob();
 }
 
-async function downloadWorkbook(path, token, fallbackFilename) {
-  const response = await fetch(path, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) {
-    const payload = await response.json();
-    throw new Error(payload.message || "Download failed.");
-  }
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filenameFromDisposition(response.headers.get("Content-Disposition"), fallbackFilename);
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
-
 function downloadBase64Workbook(base64, filename) {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -2451,11 +2432,6 @@ function displayFullName(data) {
     .filter(Boolean)
     .join(" ")
     .trim();
-}
-
-function filenameFromDisposition(disposition, fallback = "sbm-users.xlsx") {
-  const match = disposition?.match(/filename="([^"]+)"/);
-  return match?.[1] || fallback;
 }
 
 function statusRows(counts = {}) {

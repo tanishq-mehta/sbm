@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { isPusaRoad, pusaRoad, transferStatuses } from "../shared/sne-parking.mjs";
-import { apiFetch } from "./api.js";
+import { apiFetch, downloadWorkbook } from "./api.js";
 
 const endpoint = "/api/sne-parking";
 const dateFormat = new Intl.DateTimeFormat("en-IN", {
@@ -67,7 +67,55 @@ export default function SneParkingPage({ token }) {
           {error && <p className="form-error" role="alert">{error}</p>}
         </form>
       )}
+      <ParkingDownloads token={token} />
     </main>
+  );
+}
+
+function ParkingDownloads({ token }) {
+  const [downloading, setDownloading] = useState("");
+  const [error, setError] = useState("");
+
+  async function download(report) {
+    setDownloading(report);
+    setError("");
+    try {
+      const filename = `sne-parking-${report}.xlsx`;
+      await downloadWorkbook(`/api/export/${filename}`, token, filename);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloading("");
+    }
+  }
+
+  return (
+    <section className="sne-downloads" aria-labelledby="sne-download-title">
+      <h2 id="sne-download-title">Download Excel</h2>
+      <div className="field-grid">
+        {[
+          ["applications", "All applications", "Everyone who has applied, including Pusa Road applicants."],
+          ["pending-transfers", "Pending transfers", "Only applicants whose transfer still needs to be raised."],
+        ].map(([report, title, description]) => (
+          <div key={report}>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={Boolean(downloading)}
+              onClick={() => download(report)}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+              </svg>
+              {downloading === report ? "Preparing…" : title}
+            </button>
+            <p className="result-note">{description}</p>
+          </div>
+        ))}
+      </div>
+      {error && <p className="form-error wide" role="alert">{error}</p>}
+    </section>
   );
 }
 
@@ -145,17 +193,21 @@ function ParkingForm({ token, lookup, onChangeCard }) {
       <fieldset disabled={saving}>
         <legend>Applicant details</legend>
         <div className="field-grid">
-          <label className="span-2">
+          <label>
             Name *
             <input required {...field("name")} />
+          </label>
+          <label>
+            Applied by
+            <input placeholder="Name of person submitting the form" {...field("appliedBy")} />
           </label>
           <label>
             Self contact number *
             <input type="tel" required {...field("selfContact")} />
           </label>
           <label>
-            Other contact number *
-            <input type="tel" required {...field("otherContact")} />
+            Other contact number (optional)
+            <input type="tel" {...field("otherContact")} />
           </label>
           <label>
             Center

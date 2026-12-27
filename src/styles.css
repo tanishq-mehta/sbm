@@ -1213,6 +1213,7 @@ tbody tr.condition-expired td:first-child {
 }
 
 .sne-lookup,
+.sne-downloads,
 .sne-summary {
   border: 1px solid #dce4df;
   border-radius: 8px;
@@ -1235,6 +1236,27 @@ tbody tr.condition-expired td:first-child {
 .sne-page .result-note {
   border: 0;
   padding: 0;
+}
+
+.sne-downloads {
+  margin-top: 20px;
+}
+
+.sne-downloads h2 {
+  margin-bottom: 12px;
+}
+
+.sne-downloads button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  color: #1d604e;
+}
+
+.sne-downloads .result-note {
+  margin-top: 7px;
 }
 
 .sne-summary,

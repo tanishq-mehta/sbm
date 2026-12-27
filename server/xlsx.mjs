@@ -3,7 +3,7 @@ import zlib from "node:zlib";
 const encoder = new TextEncoder();
 const crcTable = createCrcTable();
 
-export function createWorkbookBuffer({ sheetName = "People", headers, rows }) {
+export function createWorkbookBuffer({ sheetName = "People", headers, rows, widths = [], autoFilter = false }) {
   const files = [
     {
       name: "[Content_Types].xml",
@@ -44,17 +44,17 @@ export function createWorkbookBuffer({ sheetName = "People", headers, rows }) {
       name: "xl/styles.xml",
       content: xmlBuffer(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="2"><numFmt numFmtId="164" formatCode="0000"/><numFmt numFmtId="165" formatCode="000000000000"/></numFmts>
+  <numFmts count="3"><numFmt numFmtId="164" formatCode="0000"/><numFmt numFmtId="165" formatCode="000000000000"/><numFmt numFmtId="166" formatCode="yyyy-mm-dd hh:mm"/></numFmts>
   <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
   <fills count="1"><fill><patternFill patternType="none"/></fill></fills>
   <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>
+  <cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>
 </styleSheet>`),
     },
     {
       name: "xl/worksheets/sheet1.xml",
-      content: xmlBuffer(createSheetXml(headers, rows)),
+      content: xmlBuffer(createSheetXml(headers, rows, widths, autoFilter)),
     },
   ];
 
@@ -81,7 +81,7 @@ export function readWorkbookSheets(buffer) {
     .filter(Boolean);
 }
 
-function createSheetXml(headers, rows) {
+function createSheetXml(headers, rows, widths, autoFilter) {
   const allRows = [headers, ...rows];
   const rowXml = allRows.map((row, rowIndex) => {
     const rowNumber = rowIndex + 1;
@@ -95,7 +95,7 @@ function createSheetXml(headers, rows) {
 
   const dimensions = `A1:${columnName(headers.length)}${allRows.length}`;
   const colXml = headers.map((header, index) => {
-    const width = Math.max(10, Math.min(36, String(header).length + 4));
+    const width = widths[index] ?? Math.max(10, Math.min(36, String(header).length + 4));
     const column = index + 1;
     return `<col min="${column}" max="${column}" width="${width}" customWidth="1"/>`;
   }).join("");
@@ -106,6 +106,7 @@ function createSheetXml(headers, rows) {
   <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
   <cols>${colXml}</cols>
   <sheetData>${rowXml}</sheetData>
+  ${autoFilter ? `<autoFilter ref="${dimensions}"/>` : ""}
 </worksheet>`;
 }
 
@@ -130,6 +131,7 @@ function cellValue(value) {
 function styleForNumberFormat(numberFormat) {
   if (numberFormat === "0000") return 2;
   if (numberFormat === "000000000000") return 3;
+  if (numberFormat === "yyyy-mm-dd hh:mm") return 4;
   return 0;
 }
 
