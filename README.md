@@ -83,7 +83,9 @@ The command creates only the parking table, imports missing cards and leaves exi
 
 **Apply** requires the name, card number and self contact number. The other contact number and center are optional. Use **Applied by** to record the name of the person submitting the application on someone else's behalf. Select Pending, Raised or Done unless the center is Pusa Road. The first application sets the applied date. Later changes set the last updated date. Both display in India Standard Time.
 
-Under **Download Excel**, **All applications** includes everyone who applied. **Pending transfers** includes only applications still marked Pending. Both downloads omit roster entries that have never applied.
+Use **Save changes (without applying)** to store new or updated card details without submitting an application. **Apply** submits the application. After applying, **Save changes** keeps the application active. **Delete application** asks for confirmation, clears the applied date and submitter, and retains the card, contact details and transfer status. You can apply again later.
+
+Under **Download Excel**, **Applied** includes Pusa Road applicants and applicants with a Done transfer. **Pending transfers** includes only applicants marked Pending. Neither file includes Raised transfers, cards saved without applying or deleted applications.
 
 Run `node --test test/sne-parking.test.mjs` to check the workflow with an in-memory database.
 

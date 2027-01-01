@@ -146,10 +146,12 @@ export function createSneParkingStore({ getPool, getSqlite }) {
   }
 
   async function listApplications({ pendingOnly = false } = {}) {
+    const eligibility = pendingOnly
+      ? "transfer_status = 'Pending'"
+      : "(center = 'Pusa Road' OR transfer_status = 'Done')";
     const { rows } = await query(`
       SELECT * FROM sne_parking
-      WHERE applied_at IS NOT NULL
-        ${pendingOnly ? "AND transfer_status = 'Pending'" : ""}
+      WHERE applied_at IS NOT NULL AND ${eligibility}
       ORDER BY applied_at, card_number
     `, []);
     return rows.map(fromRow);
@@ -158,35 +160,55 @@ export function createSneParkingStore({ getPool, getSqlite }) {
   async function save(input, { apply }) {
     const card = cardKey(input?.cardNumber);
     const existing = await lookup(card);
-    if (!apply && !existing) throw error(404, "Card not found.");
     if (apply && existing?.appliedAt) throw error(409, "Already applied. Look up this card again.");
-    if (!apply && !existing.appliedAt) throw error(409, "Apply before editing this card.");
-    if (!apply && Object.hasOwn(input, "updatedAt") && input.updatedAt !== existing.updatedAt) {
+    if (existing && (
+      input.newCard === true ||
+      (Object.hasOwn(input, "appliedAt") && input.appliedAt !== existing.appliedAt) ||
+      (Object.hasOwn(input, "updatedAt") && input.updatedAt !== existing.updatedAt)
+    )) {
       throw error(409, "This card changed. Look it up again.");
     }
 
     const record = cleanRecord({ ...existing, ...input });
-    if (!apply && keys.every((key) => record[key] === existing[key])) return existing;
+    if (!apply && existing && keys.every((key) => record[key] === existing[key])) return existing;
 
     const now = new Date().toISOString();
+    const resultDate = apply ? "applied_at" : "updated_at";
     let result;
     if (!existing) {
       result = await query(`
-        INSERT INTO sne_parking (${columns.join(", ")}, applied_at)
+        INSERT INTO sne_parking (${columns.join(", ")}, ${resultDate})
         VALUES (${keys.map(() => "?").join(", ")}, ?)
         ON CONFLICT (card_number) DO NOTHING RETURNING *
       `, [...keys.map((key) => record[key]), now]);
     } else {
-      const version = existing.updatedAt || existing.appliedAt;
-      const resultDate = apply ? "applied_at" : "updated_at";
       result = await query(`
         UPDATE sne_parking
         SET ${columns.slice(1).map((col) => `${col} = ?`).join(", ")}, ${resultDate} = ?
-        WHERE card_number = ? AND COALESCE(updated_at, applied_at) IS NOT DISTINCT FROM ?
+        WHERE card_number = ? AND applied_at IS NOT DISTINCT FROM ? AND updated_at IS NOT DISTINCT FROM ?
         RETURNING *
-      `, [...keys.slice(1).map((key) => record[key]), now, card, version]);
+      `, [...keys.slice(1).map((key) => record[key]), now, card, existing.appliedAt, existing.updatedAt]);
     }
     if (!result.rowCount) throw error(409, "This card changed. Look it up again.");
+    return fromRow(result.rows[0]);
+  }
+
+  async function deleteApplication(input) {
+    const card = cardKey(input?.cardNumber);
+    const existing = await lookup(card);
+    if (!existing?.appliedAt) throw error(404, "There is no application for this card.");
+    if (input.appliedAt !== existing.appliedAt || input.updatedAt !== existing.updatedAt) {
+      throw error(409, "This application changed. Look up the card again before deleting.");
+    }
+
+    // Withdraw only the application. Keep the card, contact details and transfer status.
+    const result = await query(`
+      UPDATE sne_parking
+      SET applied_at = NULL, applied_by = '', updated_at = ?
+      WHERE card_number = ? AND applied_at = ? AND updated_at IS NOT DISTINCT FROM ?
+      RETURNING *
+    `, [new Date().toISOString(), card, existing.appliedAt, existing.updatedAt]);
+    if (!result.rowCount) throw error(409, "This application changed. Look up the card again before deleting.");
     return fromRow(result.rows[0]);
   }
 
@@ -205,5 +227,5 @@ export function createSneParkingStore({ getPool, getSqlite }) {
     return result.rowCount;
   }
 
-  return { migrate, lookup, listApplications, save, importRoster };
+  return { migrate, lookup, listApplications, save, deleteApplication, importRoster };
 }

@@ -1300,6 +1300,11 @@ tbody tr.condition-expired td:first-child {
   min-width: 0;
 }
 
+.sne-form .form-actions {
+  flex-wrap: wrap;
+}
+
+.sne-form .form-actions .danger-button,
 .sne-form .form-actions p {
   margin-right: auto;
 }
@@ -1458,7 +1463,11 @@ tbody tr.condition-expired td:first-child {
 
   .sne-form .form-actions {
     position: static;
-    flex-wrap: wrap;
+  }
+
+  .sne-form .form-actions button {
+    flex-basis: 100%;
+    white-space: normal;
   }
 
   .page {

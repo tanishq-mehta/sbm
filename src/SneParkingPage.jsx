@@ -94,8 +94,8 @@ function ParkingDownloads({ token }) {
       <h2 id="sne-download-title">Download Excel</h2>
       <div className="field-grid">
         {[
-          ["applications", "All applications", "Everyone who has applied, including Pusa Road applicants."],
-          ["pending-transfers", "Pending transfers", "Only applicants whose transfer still needs to be raised."],
+          ["applications", "Applied", "Pusa Road applicants and applicants with a completed transfer."],
+          ["pending-transfers", "Pending transfers", "Applicants whose transfer still needs to be raised."],
         ].map(([report, title, description]) => (
           <div key={report}>
             <button
@@ -122,7 +122,8 @@ function ParkingDownloads({ token }) {
 function ParkingForm({ token, lookup, onChangeCard }) {
   const [saved, setSaved] = useState(lookup.record);
   const [form, setForm] = useState(lookup.record || { cardNumber: lookup.card });
-  const [saving, setSaving] = useState(false);
+  const [action, setAction] = useState("");
+  const saving = Boolean(action);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const applied = Boolean(saved?.appliedAt);
@@ -147,32 +148,48 @@ function ParkingForm({ token, lookup, onChangeCard }) {
     onChangeCard();
   }
 
-  async function save(event) {
-    event.preventDefault();
+  async function submit(method, data, message) {
     setError("");
     setNotice("");
-    setSaving(true);
+    setAction(method);
     try {
       const { record } = await apiFetch(endpoint, {
         token,
-        method: applied ? "PUT" : "POST",
-        body: JSON.stringify({ ...form, transferStatus: local ? null : form.transferStatus }),
+        method,
+        body: JSON.stringify(data),
       });
       setSaved(record);
       setForm(record);
-      setNotice(applied ? "Changes saved." : "Application submitted.");
+      setNotice(message);
     } catch (err) {
       setError(err.message);
     } finally {
-      setSaving(false);
+      setAction("");
     }
+  }
+
+  function save(event) {
+    event.preventDefault();
+    const apply = event.nativeEvent.submitter?.value === "apply";
+    const data = { ...form, newCard: !saved, transferStatus: local ? null : form.transferStatus };
+    if (apply) return submit("POST", data, "Application submitted.");
+    return submit("PUT", data, applied ? "Changes saved." : "Details saved without applying.");
+  }
+
+  function deleteApplication() {
+    const { name, cardNumber, appliedAt, updatedAt } = saved;
+    const warning = changed ? " Unsaved changes will be discarded." : "";
+    if (!window.confirm(
+      `Delete the parking application for ${name} (card ${cardNumber})? The saved card details will be kept.${warning}`
+    )) return;
+    return submit("DELETE", { cardNumber, appliedAt, updatedAt }, "Application deleted. Card details kept.");
   }
 
   return (
     <form className="record-form sne-form" autoComplete="off" onSubmit={save}>
       <section className="sne-summary">
         <div>
-          <p className="eyebrow">{applied ? "Applied" : saved ? "Card found" : "New card"}</p>
+          <p className="eyebrow">{applied ? "Applied" : saved ? "Not applied" : "New card"}</p>
           <h2>Card number {form.cardNumber}</h2>
         </div>
         <dl>
@@ -264,11 +281,26 @@ function ParkingForm({ token, lookup, onChangeCard }) {
       </fieldset>
 
       <div className="form-actions">
+        {applied && (
+          <button type="button" className="danger-button" onClick={deleteApplication} disabled={saving}>
+            {action === "DELETE" ? "Deleting…" : "Delete application"}
+          </button>
+        )}
         {error && <p className="form-error" role="alert">{error}</p>}
         {notice && <p className="form-success" role="status">{notice}</p>}
-        <button className="primary-button" disabled={saving || (applied && !changed)}>
-          {saving ? "Saving…" : applied ? "Save changes" : "Apply"}
+        <button
+          type="submit"
+          value="save"
+          className={applied ? "primary-button" : "secondary-button"}
+          disabled={saving || !changed}
+        >
+          {action === "PUT" ? "Saving…" : applied ? "Save changes" : "Save changes (without applying)"}
         </button>
+        {!applied && (
+          <button type="submit" value="apply" className="primary-button" disabled={saving}>
+            {action === "POST" ? "Applying…" : "Apply"}
+          </button>
+        )}
       </div>
     </form>
   );

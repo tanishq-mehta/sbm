@@ -43,12 +43,17 @@ test("the Pusa Road roster preserves contact digits and stays unapplied until Ap
     selfContact: "9876543210", otherContact: "", center: "Pusa Road", transferStatus: null,
     addressLine2: "Line two", addressLine3: "", city: "Delhi", appliedAt: null, updatedAt: null,
   });
-  await assert.rejects(store.save(original, edit), { statusCode: 409 });
-  const saved = await store.save({ ...original, appliedBy: "  Example Helper  ", transferStatus: "Done" }, apply);
+  const details = await store.save({ ...original, city: "New Delhi" }, edit);
+  assert.equal(details.appliedAt, null);
+  assert.ok(details.updatedAt);
+  assert.equal((await store.lookup("12345")).city, "New Delhi");
+  assert.deepEqual(await store.listApplications(), []);
+  await assert.rejects(store.save(original, apply), { statusCode: 409 });
+  const saved = await store.save({ ...details, appliedBy: "  Example Helper  ", transferStatus: "Done" }, apply);
   assert.ok(saved.appliedAt);
   assert.equal(saved.appliedBy, "Example Helper");
   assert.equal(saved.otherContact, "");
-  assert.equal(saved.updatedAt, null);
+  assert.equal(saved.updatedAt, details.updatedAt);
   assert.equal(saved.transferStatus, null);
   await store.migrate();
   assert.equal(await store.importRoster(records), 0);
@@ -105,12 +110,13 @@ test("existing SQLite applications and dates survive the optional phone migratio
   assert.deepEqual(await store.lookup("00123"), after);
 });
 
-test("Excel lists separate applicants from the roster and remove transfers as they are raised", async (t) => {
+test("the Applied and Pending transfers Excel files only include eligible active applications", async (t) => {
   const store = await setup(t);
   await store.importRoster(roster([row, ["22222", ...row.slice(1)]]));
   async function download(pendingOnly) {
     const records = await store.listApplications({ pendingOnly });
     const [sheet] = readWorkbookSheets(sneParkingWorkbook(records, { pendingOnly }));
+    assert.equal(sheet.name, pendingOnly ? "Pending transfers" : "Applied");
     const [header, ...data] = sheet.rows;
     return data.map(({ values }) => Object.fromEntries(header.values.map((name, i) => [name, values[i]])));
   }
@@ -119,8 +125,10 @@ test("Excel lists separate applicants from the roster and remove transfers as th
   const pending = await store.save({ ...application, otherContact: undefined, appliedBy: "Helper" }, apply);
   await store.save({ ...application, cardNumber: "00456", transferStatus: "Raised" }, apply);
   await store.save({ ...application, cardNumber: "00789", transferStatus: "Done" }, apply);
+  await store.save({ ...application, cardNumber: "00888", transferStatus: "Done" }, edit);
+  await store.save({ ...application, cardNumber: "00999", transferStatus: "Pending" }, edit);
   const all = await download(false);
-  assert.deepEqual(all.map((r) => r["Card number"]).sort(), ["00123", "00456", "00789", "12345"]);
+  assert.deepEqual(all.map((r) => r["Card number"]).sort(), ["00789", "12345"]);
   const transfers = await download(true);
   assert.equal(transfers.length, 1);
   const [entry] = transfers;
@@ -132,14 +140,62 @@ test("Excel lists separate applicants from the roster and remove transfers as th
   assert.equal(entry["Last updated date (IST)"], "");
   const excelTime = Date.UTC(1899, 11, 30) + Number(entry["Applied date (IST)"]) * 86_400_000;
   assert.equal(Math.round(excelTime), Date.parse(pending.appliedAt) + 330 * 60_000);
-  await store.save({ ...pending, transferStatus: "Raised" }, edit);
+  const raised = await store.save({ ...pending, transferStatus: "Raised" }, edit);
   assert.deepEqual(await download(true), []);
-  assert.equal((await download(false)).length, 4);
+  assert.deepEqual(await download(false), all);
+  const done = await store.save({ ...raised, transferStatus: "Done" }, edit);
+  assert.equal((await download(false)).length, 3);
+  assert.deepEqual(await download(true), []);
+  await store.deleteApplication(done);
+  assert.deepEqual(await download(false), all);
+  assert.deepEqual(await download(true), []);
+});
+
+test("new cards can be saved without applying, then applied, withdrawn and reapplied", async (t) => {
+  const store = await setup(t);
+  const draft = await store.save({ ...application, newCard: true, appliedAt: "1990-01-01" }, edit);
+  assert.equal(draft.appliedAt, null);
+  assert.ok(draft.updatedAt);
+  assert.deepEqual(await store.lookup(application.cardNumber), draft);
+  assert.deepEqual(await store.listApplications({ pendingOnly: true }), []);
+  await assert.rejects(store.deleteApplication(draft), { statusCode: 404 });
+  await assert.rejects(store.save({ ...application, newCard: true }, edit), { statusCode: 409 });
+  const submitted = await store.save({ ...draft, appliedBy: "Helper" }, apply);
+  assert.ok(submitted.appliedAt);
+  assert.deepEqual(await store.listApplications({ pendingOnly: true }), [submitted]);
+  await assert.rejects(store.save({ ...draft, name: "Stale" }, edit), { statusCode: 409 });
+  const card = await store.deleteApplication(submitted);
+  assert.equal(card.appliedAt, null);
+  assert.equal(card.appliedBy, "");
+  assert.ok(card.updatedAt);
+  for (const key of Object.keys(application)) assert.equal(card[key], application[key]);
+  assert.deepEqual(await store.lookup(application.cardNumber), card);
+  assert.deepEqual(await store.listApplications({ pendingOnly: true }), []);
+  assert.deepEqual(await store.listApplications(), []);
+  await assert.rejects(store.deleteApplication(submitted), { statusCode: 404 });
+  await assert.rejects(store.save({ ...submitted, city: "Stale" }, edit), { statusCode: 409 });
+  const reapplied = await store.save({ ...card, transferStatus: "Done" }, apply);
+  assert.ok(reapplied.appliedAt);
+  assert.deepEqual(await store.listApplications(), [reapplied]);
+  assert.deepEqual(await store.listApplications({ pendingOnly: true }), []);
+});
+
+test("deletion verifies the version and keeps every imported profile field", async (t) => {
+  const store = await setup(t);
+  await store.importRoster(roster([row]));
+  const submitted = await store.save({ cardNumber: "12345", appliedBy: "Helper" }, apply);
+  const edited = await store.save({ ...submitted, otherContact: "0110" }, edit);
+  await assert.rejects(store.deleteApplication({ cardNumber: "12345" }), { statusCode: 409 });
+  await assert.rejects(store.deleteApplication(submitted), { statusCode: 409 });
+  assert.deepEqual(await store.lookup("12345"), edited);
+  const remaining = await store.deleteApplication(edited);
+  assert.deepEqual(remaining, { ...edited, appliedAt: null, appliedBy: "", updatedAt: remaining.updatedAt });
+  assert.deepEqual(await store.listApplications(), []);
+  assert.deepEqual(await store.lookup("12345"), remaining);
 });
 
 test("edits preserve applied date, detect stale saves and update only on real changes", async (t) => {
   const store = await setup(t);
-  await assert.rejects(store.save(application, edit), { statusCode: 404 });
   const first = await store.save({ ...application, appliedAt: "1999-01-01", updatedAt: "1999-01-01" }, apply);
   assert.notEqual(first.appliedAt, "1999-01-01");
   assert.equal(first.updatedAt, null);

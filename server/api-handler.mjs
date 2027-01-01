@@ -165,6 +165,11 @@ export async function handleApiRequest(req, res) {
         sendJson(res, apply ? 201 : 200, { record });
         return;
       }
+      if (req.method === "DELETE") {
+        const record = await sneParking.deleteApplication(await readJson(req));
+        sendJson(res, 200, { record });
+        return;
+      }
     }
 
     if (url.pathname === "/api/fields" && req.method === "GET") {

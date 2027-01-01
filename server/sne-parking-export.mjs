@@ -26,7 +26,7 @@ function excelDate(value) {
 
 export function sneParkingWorkbook(records, { pendingOnly = false } = {}) {
   return createWorkbookBuffer({
-    sheetName: pendingOnly ? "Pending transfers" : "All applications",
+    sheetName: pendingOnly ? "Pending transfers" : "Applied",
     headers: exportColumns.map(([, title]) => title),
     widths: exportColumns.map(([, , width]) => width),
     autoFilter: true,
